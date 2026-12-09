@@ -1,56 +1,81 @@
-# Metvisor
+# Metvisor — archivo y lecciones aprendidas
 
-Visor meteorológico estilo wxcharts para la península ibérica, con datos del modelo ICON-EU del DWD.
-JavaScript puro en el navegador; los datos se generan con un proceso programado (GitHub Actions) y se
-publican como imágenes en GitHub Pages. Plan completo: [`docs/PLAN.md`](docs/PLAN.md).
+Este repositorio contuvo un visor meteorológico web (estilo wxcharts) para la península ibérica, con datos del modelo ICON-EU del DWD.
+**El proyecto se archivó el 9 de diciembre de 2026** porque no gustó su apariencia ni su manejo, y porque daba demasiados errores.
+Este documento es lo único que se conserva a propósito: qué se hizo, qué falló y qué hacer distinto la próxima vez.
 
-## Estado
-- Fase 0 y 1: mapa, panel de variables, barra de tiempo y leyenda (hecho).
-- Fase 2: pipeline `pipeline/` que genera imágenes ICON-EU reales; el workflow las construye en cada despliegue y cada 6 h.
-  Sin `web/data/`, la web muestra datos de muestra sintéticos (etiqueta naranja).
-- Fase 3: valor bajo el cursor, meteograma al pulsar en el mapa (Open-Meteo, ICON-EU), isobaras, regiones y URL compartible
-  (`#var=…&t=…&c=lat,lon,zoom`). Atajos: espacio = play, ← → = cambiar hora, `/` = buscar lugar, Esc = cerrar meteograma.
-- Fase 3b: mapa base con relieve (sombreado de Terrain Tiles de AWS) y etiquetas encima del campo; fondo seleccionable (gris claro de Esri u OpenStreetMap); valores bajos
-  transparentes (`hide_below` en `pipeline/config.py`); buscador de lugares (Open-Meteo Geocoding) y marcador arrastrable
-  para el meteograma.
-
-- Límites de comunidades autónomas y provincias de España (IGN, paquete npm `es-atlas`), con interruptores propios en "Capas":
-  comunidades en raya, provincias punteadas (se desvanecen al alejar el mapa) y fronteras de países en continuo.
-- Datos ligeros: fotogramas WebP (con pérdida en las variables suaves), rejillas de valores de 12 bit por paso (solo se descarga el paso
-  que se consulta), URLs con la versión de la pasada para no mezclar ficheros en la caché del navegador.
-- Isobaras con etiqueta (hPa) cada ~500 km a lo largo de cada línea, giradas según el trazo; se dibujan en un canvas propio
-  (`web/js/isolabels.js`) para no depender de servidores de tipos de letra.
-- Móvil: menú lateral con botón ✕ y fondo para cerrarlo, buscador a ancho completo, controles táctiles de 40+ px, valor al tocar el mapa,
-  diseño apaisado, márgenes seguros (notch) y descarga de rejillas solo al usarlas.
-- Fase 5 (en curso): costas además de fronteras sobre el campo; aviso de antigüedad de la pasada en el panel; el workflow guarda
-  la última pasada buena (si la descarga falla se despliega esa, el trabajo termina en rojo y GitHub avisa por correo);
-  commit semanal en la rama `keepalive` para que GitHub no desactive el cron tras 60 días sin actividad.
-- Fase 4: fronteras por encima del campo (`web/geo/borders.json`, Natural Earth), nuevas variables (humedad, nieve, CAPE, isoterma 0 °C,
-  T 850 hPa, geopotencial 500 hPa) y viento animado con partículas.
-
-## Ver la web en local
-Abre un servidor estático en `web/` (el mapa carga recursos externos, así que no basta `file://` en todos los navegadores):
+El código completo sigue en el historial de git, por si hiciera falta consultarlo:
 
 ```bash
-python3 -m http.server 8000 --directory web   # http://localhost:8000
-# con datos reales: primero  python -m pipeline.build  (ver pipeline/README.md)
+git checkout f8fde18        # último estado de la versión archivada
 ```
 
-## Publicar en GitHub Pages
-1. Fusiona esta rama en `main`.
-2. En GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. El workflow `.github/workflows/pages.yml` publica `web/` en cada push a `main`.
+## Qué se construyó
 
-## Estructura
-```
-web/        sitio estático (lo que se publica)
-pipeline/   generación de datos (Fase 2)
-docs/       plan de trabajo
-.github/    workflows
-```
+Una web estática en GitHub Pages: mapa MapLibre con un campo de colores por variable (temperatura, viento, rachas, presión, humedad,
+precipitación, nieve, nubosidad, CAPE, isoterma 0 °C, T 850 hPa, Z 500 hPa), barra de tiempo con animación (+0 a +120 h), isobaras con
+etiquetas, viento animado con partículas, valor bajo el cursor, meteograma al pulsar, buscador de lugares, fronteras, comunidades,
+provincias y relieve. Los datos los generaba un proceso en Python dentro de GitHub Actions (cron cada 6 h).
 
-Fronteras y costas: Natural Earth (dominio público), vía el paquete npm `world-atlas`. Comunidades y provincias: © Instituto Geográfico Nacional de España (CC BY 4.0),
-vía el paquete npm `es-atlas` (MIT). Todo se regenera con `tools/make_borders.mjs`.
-Atribución: Deutscher Wetterdienst (ICON-EU), Open-Meteo, © OpenStreetMap, Esri, Mapzen/AWS Terrain Tiles.
-Nota: CARTO dejó de servir teselas sin clave (mostraba «API KEY REQUIRED»), por eso se usa Esri u OSM. Ambos son para uso ligero/no comercial;
-si el proyecto crece habrá que contratar un proveedor de teselas o autoalojarlas (p. ej. OpenFreeMap, MapTiler).
+## Qué falló (y por qué)
+
+**Lo más importante: nunca se vio funcionando de verdad antes de dárselo al usuario.**
+El entorno de desarrollo no tenía acceso a los servidores del DWD, a las librerías del mapa ni a los proveedores de teselas. Todo se probó con
+datos inventados y con un mapa simulado, así que el aspecto real y el manejo real solo los descubría el usuario después de cada despliegue.
+
+Errores que llegaron al usuario, todos evitables:
+
+| Qué pasó | Causa |
+|---|---|
+| Marca de agua «API KEY REQUIRED» sobre todo el mapa | Se eligió un proveedor de mapa base sin comprobar que seguía siendo gratuito |
+| El workflow fallaba solo, de madrugada | Una prueba dependía de la fecha del día |
+| El despliegue fallaba tras fusionar | El entorno `github-pages` solo permitía desplegar desde la primera rama que existió |
+| Panel del meteograma abierto y vacío al cargar | Un estilo `display` anulaba el atributo `hidden` |
+| En el móvil no se podía cerrar el menú | El panel tapaba su propio botón |
+| La web quedaba «en verde» con datos viejos | `continue-on-error` ocultaba los fallos de descarga |
+
+Problemas de fondo, más graves que los errores sueltos:
+
+- **Demasiadas funciones demasiado pronto.** Se pasó de un mapa vacío a 12 variables, partículas de viento, isobaras con etiquetas, buscador,
+  tres niveles de límites administrativos y optimización de formatos, sin parar a comprobar si la base gustaba. Cada cosa añadida era una
+  fuente más de fallos.
+- **El diseño se decidió con tres maquetas estáticas y no se volvió a discutir.** Nunca se probó con capturas reales ni con el usuario en su
+  móvil hasta muy tarde. La apariencia y la usabilidad, que era lo que más importaba, fueron lo último en revisarse.
+- **Optimización antes de tiempo** (WebP con y sin pérdida, rejillas de 12 bit por paso, URLs versionadas) sobre algo que ni siquiera se había
+  validado que funcionara bien.
+- **Falta de bucle corto con el usuario.** Muchas fusiones fueron «hecho, fusiona» sin que se hubiera visto el resultado en un teléfono.
+
+## Qué se aprendió de los datos (útil si se retoma algo parecido)
+
+- **ICON-EU** (≈6,5 km, hasta +120 h) cubre toda Iberia. **ICON-D2** (2 km) solo cubre Europa central y no incluye la península.
+- Datos abiertos del DWD: `https://opendata.dwd.de/weather/nwp/icon-eu/grib/<HH>/<variable en minúsculas>/icon-eu_europe_regular-lat-lon_single-level_<AAAAMMDDHH>_<paso 3 cifras>_<VARIABLE>.grib2.bz2`.
+  Niveles de presión: `..._pressure-level_<AAAAMMDDHH>_<paso>_<nivel>_<VARIABLE>.grib2.bz2`. Pasadas 00/06/12/18 UTC, publicadas unas 4 h después.
+  Precipitación y nieve son acumuladas (hay que restar pasos). Las rachas no existen en +0 h.
+- Se lee con `eccodes` (`pip install eccodes eccodeslib`, sin librerías del sistema). Una pasada completa de 12 variables y 93 pasos se generó en ≈6 min en Actions.
+- **Open-Meteo** sirve bien lo puntual (meteograma por punto, `models=icon_eu`) y tiene geocodificación gratuita; no sirve como base de un visor de mapas
+  para muchos usuarios (límites de uso, uso no comercial).
+- Fronteras y costas: Natural Earth vía el paquete npm `world-atlas`. Comunidades y provincias de España: IGN vía el paquete npm `es-atlas`.
+  Relieve: teselas de elevación `terrarium` de AWS (sin clave). Esri «Light Gray Canvas» como fondo claro; OpenStreetMap como respaldo.
+- GitHub Pages: límite de 1 GB; los workflows programados se desactivan tras 60 días sin actividad en el repositorio.
+- Peso real de lo que se publicaba: del orden de 100 MB por pasada con las 12 variables.
+
+## Qué hacer distinto la próxima vez
+
+1. **Empezar por lo que el usuario ve y toca, no por los datos.** Antes de escribir nada, ver capturas de webs que le gusten y decidir juntos qué
+   es «buena usabilidad» para él (móvil o escritorio, qué debe verse en la primera pantalla, qué no debe estorbar).
+2. **Un prototipo pequeño con datos reales desde el primer día**: una variable, un mapa, una barra de tiempo. Enseñarlo en el móvil del usuario
+   antes de añadir nada más.
+3. **Una sola cosa por iteración y comprobarla en el dispositivo real** antes de seguir. No fusionar «a ciegas».
+4. **No dar por válido lo que no se ha podido comprobar** (proveedores gratuitos, nombres de ficheros, formatos). Si el entorno no permite
+   verificarlo, decirlo al principio y pedir al usuario que lo compruebe en el primer paso, no en el último.
+5. **Que los fallos sean visibles**: no ocultar errores de descarga; mostrar siempre en la interfaz cuándo son los datos.
+6. **Posponer la optimización** (formatos, cachés, WebP) hasta que lo básico guste y funcione.
+7. **Preguntar qué errores ve el usuario** en cuanto aparezcan, con captura, en lugar de adivinar. En esta versión no se llegó a saber
+   cuáles eran «los muchos errores» del final.
+
+## Preguntas abiertas para la próxima versión
+
+- ¿Para qué se usará: uso propio, compartirlo con otras personas o publicarlo? Cambia mucho el tamaño y el coste.
+- ¿Qué apariencia de referencia le gusta (capturas)? ¿Qué le disgustó exactamente de esta?
+- ¿Se usa sobre todo en móvil o en ordenador?
+- ¿Realmente hacen falta 12 variables y capas, o bastan tres o cuatro bien hechas?
